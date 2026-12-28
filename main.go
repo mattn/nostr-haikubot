@@ -1,10 +1,10 @@
 package main
 
 import (
+	"archive/zip"
 	"bufio"
 	"bytes"
 	"context"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -19,10 +19,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	//"github.com/ikawaha/kagome-dict/uni"
-	//"github.com/ikawaha/kagome-dict/ipa"
-	"github.com/ikawaha/kagome-dict/dict"
-	"github.com/mattn/go-haiku"
+	haiku "github.com/mattn/go-haiku-wasm2go"
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip19"
 )
@@ -63,25 +60,11 @@ var (
 
 	excludedPubkeys = map[string]bool{}
 
-	kagomeDic *dict.Dict
-
-	//go:embed userdic.txt
-	dicdata []byte
-
-	userDic *dict.UserDict
+	haikuDic *haiku.Dict
 )
 
 func init() {
 	time.Local = time.FixedZone("Local", 9*60*60)
-
-	r, err := dict.NewUserDicRecords(bytes.NewReader(dicdata))
-	if err != nil {
-		panic(err.Error())
-	}
-	userDic, err = r.NewUserDict()
-	if err != nil {
-		panic(err.Error())
-	}
 
 	nsec = os.Getenv("HAIKUBOT_NSEC")
 	if nsec == "" {
@@ -92,12 +75,27 @@ func init() {
 	} else {
 		panic(err.Error())
 	}
+	var err error
 	if pub, err = nostr.GetPublicKey(sk); err != nil {
 		panic(err.Error())
 	}
 	if _, err = nip19.EncodePublicKey(pub); err != nil {
 		panic(err.Error())
 	}
+}
+
+// loadDict loads the dictionary that cmd/mecabdict made.
+func loadDict(name string) error {
+	r, err := zip.OpenReader(name)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	haikuDic, err = haiku.NewDictFS(r, map[string]string{"userdic": "user.dic"})
+	// give what was allocated while loading back to the OS instead of letting
+	// it sit in the heap.
+	rdebug.FreeOSMemory()
+	return err
 }
 
 func loadExcludedNpubs(path string) {
@@ -209,11 +207,11 @@ func normalize(s string) string {
 }
 
 func isHaiku(s string) bool {
-	return haiku.MatchWithOpt(s, []int{5, 7, 5}, &haiku.Opt{Dict: kagomeDic, UserDict: userDic, Debug: debug})
+	return haiku.MatchWithOpt(s, []int{5, 7, 5}, &haiku.Opt{Dict: haikuDic, Debug: debug})
 }
 
 func isTanka(s string) bool {
-	return haiku.MatchWithOpt(s, []int{5, 7, 5, 7, 7}, &haiku.Opt{Dict: kagomeDic, UserDict: userDic, Debug: debug})
+	return haiku.MatchWithOpt(s, []int{5, 7, 5, 7, 7}, &haiku.Opt{Dict: haikuDic, Debug: debug})
 }
 
 func analyze(ev *nostr.Event) error {
@@ -293,7 +291,7 @@ func server(from *time.Time) {
 					if len(v) >= 2 && v[0] == "t" && v[1] == "俳句チェック" {
 						s := normalize(ev.Content)
 						var buf bytes.Buffer
-						matched := haiku.MatchWithOpt(s, []int{5, 7, 5}, &haiku.Opt{Dict: kagomeDic, UserDict: userDic, Debug: true, DebugWriter: &buf})
+						matched := haiku.MatchWithOpt(s, []int{5, 7, 5}, &haiku.Opt{Dict: haikuDic, Debug: true, DebugWriter: &buf})
 						result := "❌ 5-7-5 ではありません"
 						if matched {
 							result = "✅ 5-7-5 です"
@@ -307,7 +305,7 @@ func server(from *time.Time) {
 					if len(v) >= 2 && v[0] == "t" && v[1] == "短歌チェック" {
 						s := normalize(ev.Content)
 						var buf bytes.Buffer
-						matched := haiku.MatchWithOpt(s, []int{5, 7, 5, 7, 7}, &haiku.Opt{Dict: kagomeDic, UserDict: userDic, Debug: true, DebugWriter: &buf})
+						matched := haiku.MatchWithOpt(s, []int{5, 7, 5, 7, 7}, &haiku.Opt{Dict: haikuDic, Debug: true, DebugWriter: &buf})
 						result := "❌ 5-7-5-7-7 ではありません"
 						if matched {
 							result = "✅ 5-7-5-7-7 です"
@@ -371,10 +369,12 @@ func main() {
 	var ver bool
 	var tt bool
 	var excludedNpubsFile string
+	var dictFile string
 	flag.BoolVar(&debug, "V", false, "verbose")
 	flag.BoolVar(&ver, "version", false, "show version")
 	flag.BoolVar(&tt, "t", false, "test")
 	flag.StringVar(&excludedNpubsFile, "excluded-npubs", "excluded_npubs.txt", "path to excluded npubs file")
+	flag.StringVar(&dictFile, "dict", "dic.zip", "path to the dictionary made by cmd/mecabdict")
 	flag.Parse()
 
 	if ver {
@@ -384,10 +384,9 @@ func main() {
 
 	loadExcludedNpubs(excludedNpubsFile)
 
-	kagomeDic = systemDict()
-	// the dictionary allocates far more than it keeps while loading. give
-	// the rest back to the OS instead of letting it sit in the heap.
-	rdebug.FreeOSMemory()
+	if err := loadDict(dictFile); err != nil {
+		log.Fatal(err)
+	}
 
 	if tt {
 		s := normalize(strings.Join(flag.Args(), " "))
