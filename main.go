@@ -24,7 +24,7 @@ import (
 
 const name = "nostr-haikubot"
 
-const version = "0.0.80"
+const version = "0.0.81"
 
 var revision = "HEAD"
 
