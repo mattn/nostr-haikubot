@@ -36,9 +36,11 @@ const (
 	userCost = 4000
 )
 
-// columns of the IPA dictionary that go-haiku does not use
+// columns of the IPA dictionary. go-haiku does not use the inflectional type
+// and the reading.
 const (
 	inflectionalType = 4
+	baseForm         = 6
 	reading          = 7
 	numColumns       = 9
 )
@@ -162,10 +164,15 @@ func writeSystem(w *bufio.Writer) error {
 			if len(features) != numColumns {
 				return fmt.Errorf("unexpected number of columns of %q: %v", surface, len(features))
 			}
+			rows++
+			// NEologd has 無水 as む水, too, as cheap as any noun. It splits
+			// 飛び込む水 into 飛び込 and む水.
+			if rest, ok := strings.CutPrefix(surface, "む"); ok && features[baseForm] == "無"+rest {
+				continue
+			}
 			features[inflectionalType], features[reading] = "*", "*"
 			m := d.Morphs[i]
 			writeRow(w, surface, int(m.LeftID), int(m.RightID), int(m.Weight), features)
-			rows++
 		}
 		return nil
 	}
