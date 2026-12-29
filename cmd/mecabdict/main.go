@@ -36,6 +36,10 @@ const (
 	userCost = 4000
 )
 
+// userCosts has the words of the user dictionary that need another cost.
+// These have to win against 一 and 人 (ニン), but not against 一 and 人前.
+var userCosts = map[string]int{"一人": 1700, "二人": 1700}
+
 // columns of the IPA dictionary. go-haiku does not use the inflectional type
 // and the reading.
 const (
@@ -221,7 +225,11 @@ func writeUser(w *bufio.Writer, name string) error {
 		return err
 	}
 	for _, r := range records {
-		writeRow(w, r.Text, userContext, userContext, userCost, []string{
+		cost, ok := userCosts[r.Text]
+		if !ok {
+			cost = userCost
+		}
+		writeRow(w, r.Text, userContext, userContext, cost, []string{
 			r.Pos, strings.Join(r.Tokens, "/"), strings.Join(r.Yomi, "/"),
 		})
 	}
