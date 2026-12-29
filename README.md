@@ -16,12 +16,12 @@ go install github.com/mattn/nostr-haikubot@latest
 ```
 
 It needs a dictionary: ipa-neologd and `userdic.txt`, converted for MeCab. To
-make `dic.zip`, which `nostr-haikubot` loads from the current directory (see
+make `dic`, which `nostr-haikubot` loads from the current directory (see
 `-dict`), on Debian:
 
 ```
 sudo apt install mecab-utils mecab-ipadic
-go run ./cmd/mecabdict -out dic.zip
+go run ./cmd/mecabdict -out dic
 ```
 
 The Docker image contains it.

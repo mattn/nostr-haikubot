@@ -8,12 +8,12 @@ RUN go mod download
 # the dictionary takes long to build and changes less often than the bot
 COPY --link cmd ./cmd
 COPY --link userdic.txt ./
-RUN go run ./cmd/mecabdict -out /dic.zip
+RUN go run ./cmd/mecabdict -out /dic
 COPY --link . .
 RUN CGO_ENABLED=0 go install -buildvcs=false -trimpath -ldflags '-w -s' .
 FROM scratch
-COPY --link --from=build-dev /dic.zip /usr/share/nostr-haikubot/dic.zip
+COPY --link --from=build-dev /dic /usr/share/nostr-haikubot/dic
 COPY --link --from=build-dev /go/bin/nostr-haikubot /go/bin/nostr-haikubot
 COPY --from=build-dev /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --link --from=build-dev /go/src/app/excluded_npubs.txt /etc/nostr-haikubot/excluded_npubs.txt
-CMD ["/go/bin/nostr-haikubot", "-dict", "/usr/share/nostr-haikubot/dic.zip", "-excluded-npubs", "/etc/nostr-haikubot/excluded_npubs.txt"]
+CMD ["/go/bin/nostr-haikubot", "-dict", "/usr/share/nostr-haikubot/dic", "-excluded-npubs", "/etc/nostr-haikubot/excluded_npubs.txt"]
